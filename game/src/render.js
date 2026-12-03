@@ -115,8 +115,9 @@ function speckleArea(ctx, x, y, w, h, seed, n, alpha) {
   }
 }
 // Bayangan lembut di bawah sprite (elips, ditarik SEBELUM sprite).
-function softShadow(ctx, cx, cy, rx, ry) {
-  ctx.fillStyle = 'rgba(46,42,38,0.22)';
+// alpha opsional (default 0,22) — bayangan detail memakai alpha lebih rendah.
+function softShadow(ctx, cx, cy, rx, ry, alpha) {
+  ctx.fillStyle = `rgba(46,42,38,${alpha ?? 0.22})`;
   ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 }
 function birdShape(ctx, x, y, s) {
@@ -225,6 +226,7 @@ export function drawGame(ctx, state, shot, images) {
   // (aturan 6, Fix Agent #3 4 Des ~05:00 WIB: shot N = backdrop-N; live = cover
   // → backdrop-1); fallback prosedural kalau aset belum ke-load.
   if (!drawBackdrop(ctx, imgs, shot)) { drawSky(ctx); drawGround(ctx, true); }
+  drawGroundPatches(ctx);
   drawShadows(ctx, state);
   drawBuildings(ctx, state, imgs);
   drawPlots(ctx, state, imgs);
@@ -475,6 +477,13 @@ export function drawPlots(ctx, state, images) {
     }
     ctx.lineWidth = 4; ctx.strokeStyle = INK;
     ctx.strokeRect(r.x, r.y, r.w, r.h);
+    // Ground-match: bayangan detail tepi bawah frame plot — strip AO 8px di
+    // dalam bed, tempat frame bertemu tanah (digambar SEBELUM chip/teks).
+    const ao = ctx.createLinearGradient(0, r.y + r.h - 8, 0, r.y + r.h);
+    ao.addColorStop(0, 'rgba(46,42,38,0)');
+    ao.addColorStop(1, 'rgba(46,42,38,0.10)');
+    ctx.fillStyle = ao;
+    ctx.fillRect(r.x, r.y + r.h - 8, r.w, 8);
     // chip angka kesuburan (sketsa R1-top)
     panel(ctx, r.x + 8, r.y + 8, 36, 17, CREAM, INK, 1.5, 4);
     text(ctx, String(plot.fertility), r.x + 26, r.y + 21, 11, INK, 'center');
@@ -509,7 +518,16 @@ export function drawBuildings(ctx, state, images) {
   img(ctx, imgs, 'barn.png', barn.x, barn.y, barn.w, barn.h);
   // toko roti (sprite) — kiri bawah panel bangunan, siluet ke-4 (cerobong)
   const bk = L.bakery ?? { x: 40, y: 322, w: 110, h: 138 };
-  img(ctx, imgs, 'bakery.png', bk.x, bk.y, bk.w, bk.h);
+  if (img(ctx, imgs, 'bakery.png', bk.x, bk.y, bk.w, bk.h)) {
+    // Ground-match: bayangan detail di bawah atap (eave muka kanan ≈ y402 —
+    // diukur dari sprite: atap berakhir ~58% tinggi sprite) — strip tipis
+    // alpha 0,08; dihapus kalau hasil render terlihat salah.
+    const eave = ctx.createLinearGradient(0, 402, 0, 408);
+    eave.addColorStop(0, 'rgba(46,42,38,0.08)');
+    eave.addColorStop(1, 'rgba(46,42,38,0)');
+    ctx.fillStyle = eave;
+    ctx.fillRect(104, 402, 44, 6);
+  }
   // pagar kayu di bawah toko roti (sketsa R1-top)
   ctx.fillStyle = '#8D6E63';
   for (const px of [27, 87, 147]) ctx.fillRect(px, 470, 6, 20);
@@ -529,6 +547,13 @@ function drawMarketStall(ctx, state, images) {
   for (const ex of [40, 92, 144]) { ctx.beginPath(); ctx.ellipse(b.x + ex, b.y + 42, 16, 8, 0, 0, Math.PI * 2); ctx.fill(); }
   panel(ctx, b.x + 32, b.y + 58, 120, 22, CREAM, INK, 1.5, 4);
   text(ctx, 'LAPAK PASAR', b.x + 92, b.y + 73, 12, INK, 'center');
+  // Ground-match: bayangan detail tepi bawah counter (meja coklat y596-636) —
+  // strip AO 8px di bawah label, tempat counter bertemu tanah.
+  const ao = ctx.createLinearGradient(0, b.y + 80, 0, b.y + 88);
+  ao.addColorStop(0, 'rgba(46,42,38,0)');
+  ao.addColorStop(1, 'rgba(46,42,38,0.14)');
+  ctx.fillStyle = ao;
+  ctx.fillRect(b.x + 4, b.y + 80, 176, 8);
 }
 export function drawRegulars(ctx, state, images) {
   const imgs = images ?? {};
@@ -563,6 +588,8 @@ export function drawCoins(ctx, state, images) {
   ctx.beginPath(); ctx.moveTo(575, 570); ctx.quadraticCurveTo(587, 564, 599, 570); ctx.stroke();
   const coins = state.coins.length > 0 ? state.coins : [];
   coins.forEach((c) => {
+    // Ground-match: bayangan detail di bawah tiap koin (koin duduk di tanah).
+    softShadow(ctx, c.x + 7, c.y + 16, 14, 4, 0.16);
     if (!img(ctx, imgs, 'coin.png', c.x - 16, c.y - 16, 32, 32)) {
       ctx.fillStyle = PALETTE.coinGold;
       ctx.beginPath(); ctx.arc(c.x, c.y, 16, 0, Math.PI * 2); ctx.fill();
@@ -573,9 +600,54 @@ export function drawCoins(ctx, state, images) {
   // kasir
   ctx.fillStyle = '#8D6E63'; ctx.fillRect(660, 606, 48, 30);
   ctx.beginPath(); ctx.moveTo(660, 606); ctx.lineTo(672, 592); ctx.lineTo(696, 592); ctx.lineTo(708, 606); ctx.closePath(); ctx.fill();
+  // Ground-match: bayangan detail 2 koin di atas kasir (jatuh di atap kasir).
+  softShadow(ctx, 681, 603, 7, 2.5, 0.16);
+  softShadow(ctx, 699, 601, 7, 2.5, 0.16);
   ctx.fillStyle = PALETTE.coinGold;
   ctx.beginPath(); ctx.arc(674, 600, 8, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(692, 598, 8, 0, Math.PI * 2); ctx.fill();
+}
+// Ground-match pass (Agen Komposisi, 4 Des ~06:50 WIB — user: "backdrop
+// menyatu dengan sprite; tanah di bawah tiap sprite harus cocok").
+// Patch tanah bertepi lembut (radial gradient elips + bintik deterministik),
+// digambar SETELAH backdrop, SEBELUM bayangan + sprite — teknik sama seperti
+// contact shadow. Warna tanah = jalan tanah backdrop (diukur dari pixel
+// backdrop-western.png: jalan bawah #AB7140 / #9E704B). FAKTA ukur pixel:
+// alas bakery (95,455) #324917, chibi (110,620) #375736, barn (870,620)
+// #6B7742, kincir (920,380) #3D5A2E — SEMUA rumput, makanya perlu patch.
+// Pagar (y 470-490) TETAP di rumput: patch bakery berakhir y 467 (3px di
+// atas tiang pagar). Plot TIDAK dipatch (sudah di ladang beralur).
+function dirtPatch(ctx, cx, cy, rx, ry, seed) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(rx, ry);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, 'rgba(171,113,64,0.90)');
+  g.addColorStop(0.6, 'rgba(164,108,62,0.55)');
+  g.addColorStop(1, 'rgba(164,108,62,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // Bintik tekstur tanah (seed tetap — deterministik): butir gelap + terang,
+  // di dalam elips (rr <= 0,92) supaya tidak bocor ke rumput.
+  const rnd = mulberry32(seed);
+  for (let i = 0; i < 46; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    const rr = Math.sqrt(rnd()) * 0.92;
+    const sx = cx + Math.cos(a) * rr * rx;
+    const sy = cy + Math.sin(a) * rr * ry;
+    ctx.fillStyle = rnd() < 0.55 ? 'rgba(93,64,55,0.18)' : 'rgba(255,248,225,0.14)';
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+}
+function drawGroundPatches(ctx) {
+  // Hanya jalur cover/live (drawGame) — shot 2/3/4 tidak memanggil ini.
+  dirtPatch(ctx, 95, 450, 88, 17, 11);    // halaman tanah toko roti (alas y460; pagar y470+ tetap rumput)
+  dirtPatch(ctx, 930, 379, 85, 15, 12);   // halaman tanah kincir (alas y380; kartu GANDUM y400+ tidak kena)
+  dirtPatch(ctx, 870, 627, 142, 20, 13);  // halaman tanah lumbung (alas y636)
+  dirtPatch(ctx, 298, 627, 112, 20, 14);  // halaman tanah lapak pasar (alas y636)
+  dirtPatch(ctx, 112, 626, 108, 20, 15);  // halaman tanah antrean chibi (kaki y636)
+  dirtPatch(ctx, 560, 627, 152, 19, 16);  // jalan tanah koin + kasir (koin y592-612, kasir y592-636)
 }
 // D-1: bayangan lembut di bawah sprite — digambar SEBELUM sprite (drawGame).
 // Elips sedikit LEBIH LEBAR dari sprite supaya mengintip di sisi + bawah.
@@ -597,6 +669,9 @@ function drawShadows(ctx, state) {
   softShadow(ctx, 39, 531, 18, 4);    // tong (y526)
   // kasir (kotak kayu 660,606 + atap, base y636)
   softShadow(ctx, 691, 637, 30, 5);
+  // Ground-match: bayangan detail tiang pagar (pagar di x 27/87/147,
+  // y 470-490 — TETAP di rumput; bayangan kecil di alas tiang, +7x/+3y).
+  for (const px of [27, 87, 147]) softShadow(ctx, px + 7, 491, 8, 3, 0.15);
   // 12 bed: elips di bawah tiap plot (alas +3y, mengintip di celah 10px
   // antar-baris + sisi kanan); digambar SEBELUM plot jadi yang kelihatan
   // hanya di celah — ambient occlusion antar-bed.

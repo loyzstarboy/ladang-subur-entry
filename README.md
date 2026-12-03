@@ -254,6 +254,20 @@ satu gambar AI utuh:
   check exit 0, determinisme 3× identik, verify-live-fix SEMUA PASS. Verdict
   jujur: MENYATU — bukan tempelan lagi (bed membumi, palet menyatu); sisa celah
   kecil: outline kincir lebih tajam dari goresan lembut backdrop.
+- **Ground-match pass cover (Agen Komposisi, 4 Des ~06:50 WIB — user: "buat
+  backdrop menyatu dengan sprite; tanah di bawah tiap sprite harus cocok"):**
+  SATU pass code-only di `render.js` (tanpa generate ulang sprite/backdrop,
+  tanpa ubah angka/teks/layout): patch tanah bertepi lembut (radial gradient +
+  bintik, warna jalan backdrop #AB7140) di bawah toko roti, kincir, lumbung,
+  lapak pasar, antrean chibi, dan koin+kasir — digambar sesudah backdrop,
+  sebelum bayangan+sprite. Fakta ukur pixel: alas bakery/chibi/barn/kincir
+  SEMUA rumput sebelum patch (#324917/#375736/#6B7742/#3D5A2E). Pagar TETAP
+  di rumput (patch bakery berakhir y467, 3px di atas tiang pagar y470). Plot
+  TIDAK dipatch (sudah di ladang beralur). Bayangan detail sedikit: tiang
+  pagar, tepi bawah counter lapak, tiap koin + 2 koin kasir, tepi bawah frame
+  plot, eave atap bakery (alpha 0,08); atap lumbung TIDAK ditambah bayangan
+  (atap gambrel miring, sprite sudah melukis shading eave). Hanya shot 1 +
+  live yang berubah (jalur `drawGame`); shot 2–4 tidak berubah.
 
 ## Lisensi
 
