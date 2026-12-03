@@ -35,6 +35,12 @@ const REGULAR_FILES = {
   'Bu Dewi': 'regular-bu-dewi.png', 'Pak Slamet': 'regular-pak-slamet.png',
   'Neng Ayu': 'regular-neng-ayu.png', 'Kang Udin': 'regular-kang-udin.png',
 };
+// D-3: aksen warna per regular (dari PALETTE) — titik identitas di sudut kartu.
+const REGULAR_ACCENT = {
+  'Bu Sari': '#FFC107', 'Pak Budi': '#00ACC1', 'Mbak Rina': '#D32F2F',
+  'Mas Joko': '#FFD93D', 'Bu Dewi': '#8D6E63', 'Pak Slamet': '#5D4037',
+  'Neng Ayu': '#FFB300', 'Kang Udin': '#7CB342',
+};
 
 export function fmt(n) {
   return Math.round(n).toLocaleString('id-ID');
@@ -83,6 +89,59 @@ function plotRect(i) {
   const col = i % GRID.cols;
   const row = Math.floor(i / GRID.cols);
   return { x: GRID.x + col * (GRID.pw + GRID.gapX), y: GRID.y + row * (GRID.ph + GRID.gapY), w: GRID.pw, h: GRID.ph };
+}
+
+// --- polish Jadewater (Fix Agent 4 Des 03:31 WIB) — helper deterministik ---
+// Semua elemen baru deterministik (seed tetap / koordinat tetap) supaya
+// screenshot staged identik di tiap render (determinisme 3x). TIDAK ADA
+// Math.random / state.time di sini.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Bintik halus (tekstur rumput / kertas): n titik 2px, alpha rendah.
+function speckleArea(ctx, x, y, w, h, seed, n, alpha) {
+  const rnd = mulberry32(seed);
+  for (let i = 0; i < n; i += 1) {
+    const sx = x + rnd() * w;
+    const sy = y + rnd() * h;
+    ctx.fillStyle = rnd() < 0.6 ? `rgba(93,64,55,${alpha})` : `rgba(255,255,255,${alpha})`;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+}
+// Bayangan lembut di bawah sprite (elips, ditarik SEBELUM sprite).
+function softShadow(ctx, cx, cy, rx, ry) {
+  ctx.fillStyle = 'rgba(46,42,38,0.22)';
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+function birdShape(ctx, x, y, s) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 8 * s, y); ctx.quadraticCurveTo(x, y - 7 * s, x + 8 * s, y); ctx.stroke();
+}
+function butterflyShape(ctx, x, y, c1, c2) {
+  ctx.fillStyle = c1;
+  ctx.beginPath(); ctx.ellipse(x - 4, y - 3, 4, 6, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 4, y - 3, 4, 6, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = c2;
+  ctx.beginPath(); ctx.ellipse(x - 3, y + 4, 3, 4, -0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 3, y + 4, 3, 4, 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke();
+}
+function sparkleShape(ctx, x, y, r, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.fill();
+  ctx.restore();
 }
 
 // SATU sumber kotak panel — render dan probe memakai hasil yang sama.
@@ -160,13 +219,15 @@ export function drawGame(ctx, state, shot, images) {
   if (shot === 4) { drawLedger(ctx, state, imgs); return; }
   // cover / live world
   drawSky(ctx);
-  drawGround(ctx);
+  drawGround(ctx, true);
+  drawShadows(ctx);
   drawBuildings(ctx, state, imgs);
   drawPlots(ctx, state, imgs);
   drawRegulars(ctx, state, imgs);
   drawMarketStall(ctx, state, imgs);
   drawCoins(ctx, state, imgs);
   drawFeedback(ctx, state, imgs);
+  drawCoverProps(ctx, state, imgs);
   drawCropCard(ctx, state, imgs);
   drawBuildBar(ctx, state, imgs);
   drawChainBand(ctx, state, imgs);
@@ -182,8 +243,18 @@ export function drawGame(ctx, state, shot, images) {
 }
 
 function drawSky(ctx) {
-  ctx.fillStyle = PALETTE.sky;
+  // D-1: langit gradient 2 stop (biru -> biru pucat ke horizon) + glow hangat matahari.
+  const g = ctx.createLinearGradient(0, 36, 0, 104);
+  g.addColorStop(0, '#7FB9E8');
+  g.addColorStop(1, '#C4E6F7');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 36, W, 68);
+  // glow matahari (radial, di belakang matahari; strip HUD di atas menutup sisanya)
+  const glow = ctx.createRadialGradient(580, 64, 4, 580, 64, 62);
+  glow.addColorStop(0, 'rgba(255,217,61,0.55)');
+  glow.addColorStop(1, 'rgba(255,217,61,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(516, 0, 128, 128);
   // matahari + sinar
   ctx.fillStyle = PALETTE.sun;
   ctx.beginPath(); ctx.arc(580, 64, 18, 0, Math.PI * 2); ctx.fill();
@@ -195,18 +266,75 @@ function drawSky(ctx) {
     ctx.lineTo(580 + Math.cos(a) * 29, 64 + Math.sin(a) * 29);
     ctx.stroke();
   }
-  // 2 awan + 2 burung
+  // D-1: bukit jauh (2 lapis) + treeline di dasar langit (y 88-104).
+  // Terlihat di celah antar panel (cover: x 564-680; shot 3: x 446+).
+  ctx.fillStyle = '#5E8F3E';
+  ctx.beginPath(); ctx.ellipse(300, 110, 280, 16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#547F36';
+  ctx.beginPath(); ctx.ellipse(760, 112, 320, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3E6B2A';
+  for (const tx of [580, 606, 632, 658]) {
+    ctx.beginPath();
+    ctx.moveTo(tx - 7, 104); ctx.lineTo(tx, 92); ctx.lineTo(tx + 7, 104);
+    ctx.closePath(); ctx.fill();
+  }
+  // D-2: 3 awan (tambah 1) + shading bawah awan (abu-biru tipis).
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath(); ctx.ellipse(350, 62, 55, 13, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(470, 56, 48, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  for (const [bx, by] of [[380, 50], [520, 48]]) {
-    ctx.beginPath(); ctx.moveTo(bx - 8, by); ctx.quadraticCurveTo(bx, by - 7, bx + 8, by); ctx.stroke();
-  }
+  ctx.beginPath(); ctx.ellipse(620, 50, 40, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(180,205,220,0.7)';
+  ctx.beginPath(); ctx.ellipse(350, 68, 48, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(470, 62, 41, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(620, 56, 34, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // D-2: 4 burung (tambah 2) — posisi aman: di atas depth strip / di celah kanan,
+  // tidak menimpa panel maupun teks.
+  birdShape(ctx, 380, 50, 1);
+  birdShape(ctx, 520, 48, 1);
+  birdShape(ctx, 320, 78, 0.9);
+  birdShape(ctx, 645, 88, 0.9);
 }
-function drawGround(ctx) {
+function drawGround(ctx, withPaths) {
   ctx.fillStyle = PALETTE.grass; // #6B9E3F — keputusan Art Director
   ctx.fillRect(0, 104, W, H - 104);
+  // D-1/D-3: tekstur rumput deterministik (seed tetap) — bintik + rumpun.
+  // Digambar SEBELUM sprite/panel, jadi yang tertutup tetap tertutup.
+  const rnd = mulberry32(20261204);
+  for (let i = 0; i < 420; i += 1) {
+    const x = 4 + rnd() * 1016;
+    const y = 108 + rnd() * 528;
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(46,42,38,0.10)' : 'rgba(255,248,225,0.10)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (let i = 0; i < 70; i += 1) {
+    const x = 8 + rnd() * 1008;
+    const y = 110 + rnd() * 524;
+    ctx.strokeStyle = rnd() < 0.5 ? 'rgba(46,125,50,0.35)' : 'rgba(174,213,129,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(x - 3, y); ctx.lineTo(x - 4, y - 6);
+    ctx.moveTo(x, y); ctx.lineTo(x, y - 7);
+    ctx.moveTo(x + 3, y); ctx.lineTo(x + 4, y - 6);
+    ctx.stroke();
+  }
+  if (!withPaths) return;
+  // D-1: jalan tanah (coklat canon #8D6E63, alpha) — horizontal di bawah grid
+  // + vertikal dari grid ke lapak. Tidak menimpa panel apa pun.
+  ctx.fillStyle = 'rgba(141,110,99,0.6)';
+  ctx.fillRect(210, 508, 624, 16);
+  ctx.fillRect(282, 506, 34, 42);
+  for (let i = 0; i < 40; i += 1) {
+    const px = 214 + rnd() * 616;
+    const py = 510 + rnd() * 12;
+    ctx.fillStyle = 'rgba(93,64,55,0.35)';
+    ctx.fillRect(px, py, 2, 2);
+  }
+  for (let i = 0; i < 10; i += 1) {
+    const px = 286 + rnd() * 26;
+    const py = 510 + rnd() * 34;
+    ctx.fillStyle = 'rgba(93,64,55,0.35)';
+    ctx.fillRect(px, py, 2, 2);
+  }
 }
 
 export function drawHudStrip(ctx, state) {
@@ -387,6 +515,97 @@ export function drawCoins(ctx, state, images) {
   ctx.beginPath(); ctx.arc(674, 600, 8, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(692, 598, 8, 0, Math.PI * 2); ctx.fill();
 }
+// D-1: bayangan lembut di bawah sprite — digambar SEBELUM sprite (drawGame).
+// Elips sedikit LEBIH LEBAR dari sprite supaya mengintip di sisi + bawah.
+function drawShadows(ctx) {
+  softShadow(ctx, 923, 381, 86, 9);   // kincir (base y380)
+  softShadow(ctx, 95, 459, 62, 8);    // toko roti (base y460)
+  softShadow(ctx, 870, 633, 135, 7);  // lumbung (base y636)
+  softShadow(ctx, 298, 633, 100, 7);  // lapak pasar (base y636)
+  softShadow(ctx, 110, 634, 82, 6);   // antrean chibi (base y636)
+  softShadow(ctx, 724, 537, 22, 4);   // peti (y536)
+  softShadow(ctx, 178, 528, 22, 4);   // bale jerami (y526)
+  softShadow(ctx, 32, 528, 18, 4);    // tong (y526)
+}
+
+// D-2/D-3/D-4: properti + atmosfer + gerak cover — digambar SETELAH sprite,
+// SEBELUM panel (drawGame). Semua di area bebas (tidak menimpa panel/teks).
+function drawCoverProps(ctx) {
+  // D-3: bunga liar di tepi jalan (5).
+  const flowers = [[222, 528], [330, 530], [250, 544], [700, 530], [820, 528]];
+  flowers.forEach(([fx, fy], i) => {
+    ctx.strokeStyle = '#2E7D32'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 7); ctx.stroke();
+    ctx.fillStyle = ['#FFD93D', '#FFFFFF', '#D32F2F'][i % 3];
+    for (let k = 0; k < 5; k += 1) {
+      const a = (k * Math.PI * 2) / 5;
+      ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 3, fy - 7 + Math.sin(a) * 3, 2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#FFB300';
+    ctx.beginPath(); ctx.arc(fx, fy - 7, 1.8, 0, Math.PI * 2); ctx.fill();
+  });
+  // D-3: bale jerami (kiri bawah pagar) + spiral jerami.
+  ctx.fillStyle = '#E8B93C'; ctx.fillRect(158, 502, 40, 24);
+  ctx.fillStyle = '#C8931E';
+  ctx.beginPath(); ctx.ellipse(178, 502, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#A67C00'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(178, 514, 12, 7, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(178, 514, 5, 3, 0, 0, Math.PI * 2); ctx.stroke();
+  // D-3: peti kayu + serat kayu (kanan bawah grid).
+  ctx.fillStyle = '#A9743F'; ctx.fillRect(706, 508, 36, 28);
+  ctx.strokeStyle = '#5D4037'; ctx.lineWidth = 2; ctx.strokeRect(706, 508, 36, 28);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(706, 517); ctx.lineTo(742, 517);
+  ctx.moveTo(706, 526); ctx.lineTo(742, 526);
+  ctx.moveTo(724, 508); ctx.lineTo(724, 536);
+  ctx.stroke();
+  // D-3: tong kayu + hoop (kiri bawah).
+  ctx.fillStyle = '#8D6E63'; ctx.fillRect(16, 498, 32, 28);
+  ctx.fillStyle = '#A1887F';
+  ctx.beginPath(); ctx.ellipse(32, 498, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#2E2A26'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(16, 506); ctx.lineTo(48, 506); ctx.moveTo(16, 518); ctx.lineTo(48, 518); ctx.stroke();
+  // D-3: sekop + garu bersandar di pagar (kanan toko roti, x 150-190).
+  ctx.strokeStyle = '#8D6E63'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(178, 490); ctx.lineTo(186, 446); ctx.stroke();
+  ctx.fillStyle = '#B0BEC5';
+  ctx.beginPath(); ctx.moveTo(186, 446); ctx.lineTo(194, 438); ctx.lineTo(190, 434); ctx.lineTo(182, 440); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8D6E63'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(160, 490); ctx.lineTo(154, 452); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(146, 452); ctx.lineTo(162, 448); ctx.stroke();
+  for (let t = 0; t < 4; t += 1) {
+    ctx.beginPath(); ctx.moveTo(148 + t * 4, 451); ctx.lineTo(147 + t * 4, 444); ctx.stroke();
+  }
+  // D-3: batu kecil di tepi jalan (3).
+  ctx.fillStyle = '#9E9E9E'; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+  for (const [sx, sy, sr] of [[340, 530, 4], [660, 530, 3], [205, 545, 3.5]]) {
+    ctx.beginPath(); ctx.ellipse(sx, sy, sr, sr * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // D-4: asap cerobong toko roti — 3 puff melayang ke kanan (di bawah panel
+  // bangunan, di atas atap; sprite sendiri sudah punya 1 puff).
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.beginPath(); ctx.arc(128, 332, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.beginPath(); ctx.arc(142, 330, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.arc(156, 328, 7, 0, Math.PI * 2); ctx.fill();
+  // D-4: sparkle koin (di atas 2 koin aliran + tumpukan kasir).
+  sparkleShape(ctx, 493, 596, 6, 0.9);
+  sparkleShape(ctx, 599, 586, 6, 0.9);
+  sparkleShape(ctx, 700, 590, 5, 0.8);
+  // D-4: motion cue kincir — 2 busur gerak di ujung bilah (hub ~923,231).
+  ctx.strokeStyle = 'rgba(46,42,38,0.35)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(923, 231, 80, (205 * Math.PI) / 180, (235 * Math.PI) / 180); ctx.stroke();
+  ctx.beginPath(); ctx.arc(923, 231, 80, (310 * Math.PI) / 180, (340 * Math.PI) / 180); ctx.stroke();
+  // D-2: kupu-kupu (2) + daun melayang (2) di atas rumput.
+  butterflyShape(ctx, 240, 520, '#FFD93D', '#D32F2F');
+  butterflyShape(ctx, 770, 522, '#FFFFFF', '#00ACC1');
+  ctx.fillStyle = '#558B2F';
+  ctx.beginPath(); ctx.ellipse(180, 520, 5, 2.5, 0.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(830, 518, 5, 2.5, -0.5, 0, Math.PI * 2); ctx.fill();
+}
 export function drawFeedback(ctx, state) {
   const L = state.layout ?? {};
   const b = L.feedbackBadge;
@@ -437,8 +656,19 @@ export function drawCodex(ctx, state, images) {
   const imgs = images ?? {};
   const L = state.layout ?? {};
   ctx.fillStyle = PALETTE.grass; ctx.fillRect(0, 36, W, H - 36);
+  // D-3: bintik rumput di bingkai hijau sekeliling buku.
+  speckleArea(ctx, 0, 36, 1024, 604, 31, 120, 0.05);
   const b = L.codexBook ?? { x: 52, y: 48, w: 920, h: 544 };
   panel(ctx, b.x, b.y, b.w, b.h, CREAM, INK, 3, 8);
+  // D-3: tekstur parchment di dalam buku (bintik halus, di bawah teks).
+  speckleArea(ctx, b.x + 40, b.y + 8, b.w - 48, b.h - 16, 32, 180, 0.05);
+  // D-3: ornamen sudut buku (flourish tipis coklat, 4 sudut dalam).
+  ctx.strokeStyle = '#8D6E63'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  for (const [ox, oy, dx, dy] of [[96, 64, 1, 1], [956, 64, -1, 1], [96, 576, 1, -1], [956, 576, -1, -1]]) {
+    ctx.beginPath(); ctx.moveTo(ox, oy + 14 * dy); ctx.lineTo(ox, oy); ctx.lineTo(ox + 14 * dx, oy); ctx.stroke();
+    ctx.fillStyle = '#8D6E63';
+    ctx.beginPath(); ctx.arc(ox + 4 * dx, oy + 4 * dy, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.fillStyle = PALETTE.waterTeal; ctx.fillRect(b.x, b.y, 32, b.h);
   // C-1: teks punggung tinta di atas teal (5,20:1) — putih/teal hanya 2,74:1.
   ctx.fillStyle = INK;
@@ -491,6 +721,12 @@ export function drawCodex(ctx, state, images) {
   img(ctx, imgs, 'barn.png', b.x + 560, b.y + 474, 96, 44);
   img(ctx, imgs, 'market-stall.png', b.x + 690, b.y + 458, 60, 50);
   text(ctx, 'Toko Roti · Lumbung · Lapak Pasar', b.x + 480, b.y + 540, 11, '#5D4037', 'left');
+  // D-3: pita penanda buku merah menggantung dari tepi bawah buku.
+  ctx.fillStyle = PALETTE.barnRed;
+  ctx.beginPath();
+  ctx.moveTo(b.x + 821, b.y + b.h); ctx.lineTo(b.x + 835, b.y + b.h);
+  ctx.lineTo(b.x + 835, b.y + b.h + 28); ctx.lineTo(b.x + 828, b.y + b.h + 20);
+  ctx.lineTo(b.x + 821, b.y + b.h + 28); ctx.closePath(); ctx.fill();
   drawHudStrip(ctx, state);
 }
 
@@ -499,7 +735,7 @@ function drawRegularsScene(ctx, state, images) {
   const imgs = images ?? {};
   const L = state.layout ?? {};
   drawSky(ctx);
-  drawGround(ctx);
+  drawGround(ctx, false);
   const tp = L.titlePanel ?? { x: 16, y: 48, w: 430, h: 36 };
   panel(ctx, tp.x, tp.y, tp.w, tp.h, CREAM, INK, 3, 6);
   const totalDays = Math.max(...SEASONS.map((s) => s.days[1]));
@@ -510,7 +746,14 @@ function drawRegularsScene(ctx, state, images) {
     const row = Math.floor(i / 4);
     const x = rp.x + col * 244;
     const y = rp.y + row * 192; // Item 8: pitch 166->192 (kartu lebih tinggi + lega)
+    // D-3: bayangan kartu (offset +4/+5, di bawah kartu).
+    ctx.fillStyle = 'rgba(46,42,38,0.18)';
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 5, 226, 176, 8); ctx.fill();
     panel(ctx, x, y, 226, 176, CREAM, INK, 3, 8); // Item 8: kartu 150->176
+    // D-3: titik aksen warna produk di sudut kiri atas kartu.
+    ctx.fillStyle = REGULAR_ACCENT[reg.name] ?? PALETTE.wheatGold;
+    ctx.beginPath(); ctx.arc(x + 16, y + 16, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke();
     img(ctx, imgs, REGULAR_FILES[reg.name], x + 12, y + 36, 60, 90);
     text(ctx, reg.name, x + 84, y + 34, 16, INK, 'left');
     // C-8: nama produk pakai displayName() — "Kentang Goreng", bukan "KentangGoreng".
@@ -528,6 +771,7 @@ function drawRegularsScene(ctx, state, images) {
   });
   // lapak + antrean + mood
   const ms = L.marketStall ?? { x: 380, y: 500, w: 264, h: 140 };
+  softShadow(ctx, 505, 632, 80, 7); // D-1: bayangan lapak pasar.
   img(ctx, imgs, 'market-stall.png', ms.x + 50, ms.y + 4, 150, 126);
   // tutup papan harga sprite (coretan "11/2•" tak bermakna — MANIFEST §5):
   // papan ada di sprite (18,118)-(62,150) dari 240x201 -> skala 0,625 di sini.
@@ -572,9 +816,22 @@ export function drawLedger(ctx, state, images, live = false) {
   const signed = (n) => (n >= 0 ? `+${money(n)}` : `-${money(-n)}`);
   const liveNet = netTotal(state);
   ctx.fillStyle = '#FFF3D6'; ctx.fillRect(0, 36, W, H - 36);
+  // D-3: bintik kertas di latar ledger.
+  speckleArea(ctx, 0, 36, 1024, 604, 31, 100, 0.04);
   const L = state.layout ?? {};
   const b = L.ledgerCard ?? { x: 72, y: 48, w: 880, h: 544 };
   panel(ctx, b.x, b.y, b.w, b.h, CREAM, INK, 3, 8);
+  // D-3: tekstur kertas di dalam kartu ledger (di bawah teks).
+  speckleArea(ctx, b.x + 8, b.y + 8, b.w - 16, b.h - 16, 32, 160, 0.05);
+  // D-3: stempel "GRADE A" di sudut kanan atas kartu (diputar -12°, merah
+  // #D32F2F di atas krem — kontras ~4.7:1, tidak menimpa header/NET TOTAL).
+  ctx.save();
+  ctx.translate(900, 85); ctx.rotate(-0.21);
+  ctx.strokeStyle = PALETTE.barnRed; ctx.lineWidth = 3;
+  ctx.strokeRect(-48, -22, 96, 44);
+  ctx.lineWidth = 1.5; ctx.strokeRect(-42, -16, 84, 32);
+  text(ctx, 'GRADE A', 0, 1, 16, PALETTE.barnRed, 'center', 'bold');
+  ctx.restore();
   text(ctx, `LAPORAN HARIAN  ·  HARI ${state.day}/60  ·  ${state.season.toUpperCase()}`, b.x + b.w / 2, b.y + 34, 22, '#5D4037', 'center', 'bold', SERIF);
   // net total GEDE (>=25% lebar frame)
   if (live) {

@@ -6,7 +6,13 @@
 <title>LADANG SUBUR</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2E2A26; }
-  #game { position: fixed; left: 0; top: 0; display: block; touch-action: none; }
+  /* Mobile fix (4 Des): canvas 1024x640 di-scale mengikuti viewport dengan
+     aspek 16:10 dipertahankan — center + letterbox. Backing store internal
+     TETAP 1024x640; mapping klik di main.js normalisasi by rect, jadi tetap
+     benar di semua ukuran. touch-action: none dipertahankan. */
+  #game { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(100vw, calc(100vh * 16 / 10)); height: auto; aspect-ratio: 16 / 10;
+    display: block; touch-action: none; }
   #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
