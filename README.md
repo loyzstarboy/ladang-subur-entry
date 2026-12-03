@@ -112,12 +112,18 @@ perintah di atas sebelum submit.
 Sprite dibuat dari pipeline terbukti (`proof/PROOF.md`, Q2 PASS), BUKAN dari
 satu gambar AI utuh:
 
-- Metode (skill `ai-game-art-pipeline`): satu objek per gambar, flat vector +
-  bold outline, background magenta `#FF00FF`, lalu chroma-key
-  (`scripts/chroma_key_magenta.py`) → RGBA + trim bbox.
-- Sprite hero: Penggilingan / kincir angin (`windmill-hero.png`, 1141×1475
-  trim). Plot: bedengan + tanaman (`plot-bed.png`, 1515×1070) + 3 varian
-  recolor kesuburan deterministik (`plot-bed-subur/sedang/capek.png`).
+- Metode (skill `ai-game-art-pipeline`): satu objek per gambar, stylized 2D
+  Western animated illustration (cel shading, outline bersih, cahaya
+  golden-hour kiri atas), background magenta `#FF00FF`, lalu chroma-key
+  (`scripts/chroma_key_magenta.py`) → RGBA + trim bbox. Gaya ini menggantikan
+  flat vector awal lewat full re-style Western 4 Des ~06:08–06:45 WIB (lihat
+  butir terakhir bagian ini).
+- Sprite hero: Penggilingan / kincir angin (`windmill-hero.png`, trim
+  859×1245). Plot: 3 bedengan Western berframe kayu sesuai tingkat kesuburan
+  (`plot-bed-subur.png` 1847×1247, `plot-bed-sedang.png` 1853×1254,
+  `plot-bed-capek.png` 1846×1246) — BUKAN recolor, tiap varian digenerate
+  sendiri dengan isi berbeda (subur hijau lebat, sedang menguning, capek
+  kering/layu).
 - Outline hitam murni pipeline **DITERIMA** (keputusan Art Director — jangan
   re-key). Palet: rumput `#6B9E3F`, plot subur `#7CB342` (LEDGER §12).
 - Elemen lain (lumbung, lapak, regulars chibi, koin) digambar dengan metode
@@ -190,7 +196,31 @@ satu gambar AI utuh:
   `backdrop.png` lama → prosedural. Penilaian jujur: nyatu secara substansial
   (satu cahaya, satu palet hangat, satu ground plane + jalur tanah
   menerus; dobel struktur hilang) — sisa celah gaya (sprite flat vs foto)
-  tidak bisa hilang tanpa gambar ulang sprite (dilarang).
+  kemudian ditutup sebagian oleh full re-style Western (lihat butir
+  terakhir): sprite kini cel-shaded Western, satu cahaya + satu palet dengan
+  backdrop; celah medium (ilustrasi vs foto) masih ada, moderat di menara
+  kincir.
+- **Full re-style Western (4 Des ~06:08–06:45 WIB — user: "Gas full re-style
+  Western (risiko deadline)"):** SEMUA 16 sprite diganti ke gaya stylized 2D
+  Western animated illustration (prompt dasar: "Stylized 2D Western animated
+  illustration, hand-drawn animated feature-film look: bold simplified
+  shapes, clean dark outlines, rich saturated warm colors, expressive
+  volumes, cel shading with soft warm highlights. Golden hour, warm sunlight
+  from the upper left, same warm palette and 3/4 top-down perspective as the
+  reference backdrop. Single object, centered, solid magenta #FF00FF
+  background. No text, no UI, no watermark." + larangan NO ground/shadow).
+  Proof 2 sprite dulu (kincir + bedengan, `proof-western/`, 2/2 PASS cutout
+  di skala juri), lalu 14 sprite paralel (bangunan 3/3, chibi 8/8, bed+koin
+  3/3 — `restyle-western/`). Cutout bersih di skala juri 768×480 (rim ~1 px,
+  pink tidak kelihatan; chibi: fringe 0–388 px full-res, pink 0 px di skala
+  juri). Backdrop TETAP photo (`backdrop-photo.png`) — user menyetujui
+  western di atas photo dari composite proof. Integrasi 1:1 nama file sama
+  (tanpa ubah logika game); 4 screenshot di-render ulang dari kode baru;
+  probe ×4 68 checks 0 FAIL, kit check exit 0, determinisme 3× identik;
+  fix PANEN SEMUA + stempel grade (commit `cf44940`) di-verifikasi ulang
+  sesudah swap (verify-live-fix SEMUA PASS). Yang tetap flat/code-drawn:
+  coop, irigasi, kompos, `plot-bed.png` (tidak pernah digambar sebagai sprite
+  game).
 
 ## Lisensi
 

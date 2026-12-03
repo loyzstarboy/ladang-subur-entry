@@ -6,7 +6,7 @@
 import {
   PALETTE, NET_TOTAL, WIN_TARGET, GRADES,
   SPRING_REVENUE_LINES, SUMMER_REVENUE_LINES, SUMMER_COST_LINES, STAGED_DAILY_NET,
-  STAGED_DAY28, PROJECTED_GRADE_STAGED, SPRING_NET, SUMMER_NET,
+  PROJECTED_GRADE_STAGED, SPRING_NET, SUMMER_NET,
 } from './state.js';
 import { CROPS, priceOf } from './crops.js';
 import { BUILDINGS, START_PLOTS, tierPrice, tierEffect, buildingById, COMPOST_PRICE } from './buildings.js';
@@ -650,7 +650,12 @@ export function drawFeedback(ctx, state) {
   const b = L.feedbackBadge;
   if (b) {
     panel(ctx, b.x, b.y, b.w, b.h, PALETTE.wheatGold, INK, 2, 12);
-    text(ctx, `PANEN +${money(STAGED_DAY28.incomePerDaySummer)}!`, b.x + b.w / 2, b.y + 17, 17, INK, 'center');
+    // CACAT 1: label lama "PANEN +$1.077!" berbohong dua kali — tombol tidak
+    // berfungsi DAN panen tidak menambah uang $1.077 (hasil masuk inventory/
+    // stok, uang baru naik saat diolah/dijual). Label jujur = aksi tombol:
+    // panen semua plot matang. (STAGED_DAY28.incomePerDaySummer tetap canon
+    // LEDGER §9, tapi BUKAN label tombol.)
+    text(ctx, 'PANEN SEMUA!', b.x + b.w / 2, b.y + 17, 17, INK, 'center');
   }
   (state.feedback ?? []).forEach((f) => {
     const alpha = Math.max(0, Math.min(1, f.ttl));
@@ -870,14 +875,19 @@ export function drawLedger(ctx, state, images, live = false) {
   panel(ctx, b.x, b.y, b.w, b.h, CREAM, INK, 3, 8);
   // D-3: tekstur kertas di dalam kartu ledger (di bawah teks).
   speckleArea(ctx, b.x + 8, b.y + 8, b.w - 16, b.h - 16, 32, 160, 0.05);
-  // D-3: stempel "GRADE A" di sudut kanan atas kartu (diputar -12°, merah
+  // D-3: stempel grade di sudut kanan atas kartu (diputar -12°, merah
   // #D32F2F di atas krem — kontras ~4.7:1, tidak menimpa header/NET TOTAL).
+  // CACAT 2 (G-1 live 4 Des ~06:01): stempel HARUS sama dengan grade proyeksi
+  // di overlay yang sama — staged pakai PROJECTED_GRADE_STAGED, live pakai
+  // projectedGradeLive(state). Dulu hardcode 'GRADE A', jadi di live negatif
+  // (proyeksi D) stempel A bertentangan dengan teks "Grade proyeksi D".
+  const stampGrade = live ? projectedGradeLive(state) : PROJECTED_GRADE_STAGED;
   ctx.save();
   ctx.translate(900, 85); ctx.rotate(-0.21);
   ctx.strokeStyle = PALETTE.barnRed; ctx.lineWidth = 3;
   ctx.strokeRect(-48, -22, 96, 44);
   ctx.lineWidth = 1.5; ctx.strokeRect(-42, -16, 84, 32);
-  text(ctx, 'GRADE A', 0, 1, 16, PALETTE.barnRed, 'center', 'bold');
+  text(ctx, `GRADE ${stampGrade}`, 0, 1, 16, PALETTE.barnRed, 'center', 'bold');
   ctx.restore();
   text(ctx, `LAPORAN HARIAN  ·  HARI ${state.day}/60  ·  ${state.season.toUpperCase()}`, b.x + b.w / 2, b.y + 34, 22, '#5D4037', 'center', 'bold', SERIF);
   // net total GEDE (>=25% lebar frame)

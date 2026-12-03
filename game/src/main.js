@@ -274,6 +274,61 @@ function plotAt(game, x, y) {
 }
 function inBox(b, x, y) { return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
 
+// Panen SATU plot — SATU jalur untuk klik per-plot DAN tombol PANEN SEMUA,
+// supaya totalnya IDENTIK (Cacat 1, G-1 live 4 Des ~06:01: tombol PANEN
+// tidak punya handler, klik jatuh tanpa aksi). Mengembalikan {qty, raw}.
+// Logika persis kode lama: hasil = YIELD_PER_PLOT x musim x kesuburan,
+// masuk inventory + stok (kelebihan auto-jual 50%), kesuburan -15/-20.
+function harvestOne(game, p) {
+  const s = game.state;
+  const isMono = p.lastCrop === p.crop;
+  const factor = seasonYield(p.crop, s.season);
+  const yf = p.fertility >= 30 ? 1 : 0.5;
+  const qty = Math.max(0, Math.round(YIELD_PER_PLOT * factor * yf));
+  const crop = cropById(p.crop);
+  if (crop && qty > 0) {
+    s.inventory[crop.raw] = (s.inventory[crop.raw] ?? 0) + qty;
+    const room = Math.max(0, s.stock.cap - s.stock.used);
+    const kept = Math.min(qty, room);
+    s.stock.used += kept;
+    // stok penuh: kelebihan panen auto-jual 50% (economy.js) + uang masuk
+    const overflow = qty - kept;
+    if (overflow > 0) {
+      const got = autoSellOverflow(s, crop.raw, overflow);
+      if (got > 0) { s.money += got; recordToday(s, got); spawnSale(game, crop.raw, got); } // C-7
+    }
+  }
+  applyHarvest(p, isMono);
+  p.lastCrop = p.crop;
+  p.crop = null;
+  p.status = 'empty';
+  return { qty, raw: crop ? crop.raw : null };
+}
+
+// Tombol PANEN SEMUA: panen SEMUA plot matang SEKALI klik, lewat harvestOne()
+// yang sama — totalnya persis seperti panen manual satu-per-satu.
+// 0 plot matang -> feedback jujur (tombol tetap merespons, bukan diam).
+function harvestAll(game) {
+  const s = game.state;
+  const ready = s.plots.filter((p) => p.crop && p.status === 'ready');
+  if (ready.length === 0) {
+    s.feedback.push({ text: 'BELUM ADA YANG MATANG!', x: 512, y: 300, ttl: 2 });
+    return;
+  }
+  let total = 0;
+  const byCrop = {};
+  ready.forEach((p) => {
+    const { qty, raw } = harvestOne(game, p);
+    total += qty;
+    if (raw) byCrop[raw] = (byCrop[raw] ?? 0) + qty;
+  });
+  const names = Object.keys(byCrop);
+  const label = names.length === 1
+    ? `PANEN +${total} ${names[0].toUpperCase()}!`
+    : `PANEN +${total} HASIL!`;
+  s.feedback.push({ text: label, x: 512, y: 300, ttl: 2 });
+}
+
 export function clickGame(game, cx, cy) {
   const s = game.state;
   const rect = game.canvas.getBoundingClientRect();
@@ -324,6 +379,9 @@ export function clickGame(game, cx, cy) {
   // mode play
   if (inBox(L.buildPanel, x, y)) { s.mode = 'build'; return; }
   if (inBox(L.chainBand, x, y)) { s.mode = 'profit'; return; }
+  // CACAT 1: tombol PANEN SEMUA (badge kuning di bawah grid) — dulu tidak
+  // ada handler, klik jatuh tanpa aksi. Sekarang panen semua plot matang.
+  if (inBox(L.feedbackBadge, x, y)) { harvestAll(game); return; }
   if (inBox(L.windmill, x, y)) {
     // C-5: olah SEMUA tanaman mentah yang ada di inventory.
     const done = processBatch(s, 'Penggilingan', totalRawInv(s));
@@ -360,28 +418,8 @@ export function clickGame(game, cx, cy) {
         applyRotationBonus(p);
       }
     } else if (p.status === 'ready') {
-      const isMono = p.lastCrop === p.crop;
-      const factor = seasonYield(p.crop, s.season);
-      const yf = p.fertility >= 30 ? 1 : 0.5;
-      const qty = Math.max(0, Math.round(YIELD_PER_PLOT * factor * yf));
-      const crop = cropById(p.crop);
-      if (crop && qty > 0) {
-        s.inventory[crop.raw] = (s.inventory[crop.raw] ?? 0) + qty;
-        const room = Math.max(0, s.stock.cap - s.stock.used);
-        const kept = Math.min(qty, room);
-        s.stock.used += kept;
-        // stok penuh: kelebihan panen auto-jual 50% (economy.js) + uang masuk
-        const overflow = qty - kept;
-        if (overflow > 0) {
-          const got = autoSellOverflow(s, crop.raw, overflow);
-          if (got > 0) { s.money += got; recordToday(s, got); spawnSale(game, crop.raw, got); } // C-7
-        }
-      }
-      applyHarvest(p, isMono);
-      p.lastCrop = p.crop;
-      p.crop = null;
-      p.status = 'empty';
-      s.feedback.push({ text: `PANEN +${qty} ${crop ? crop.raw.toUpperCase() : ''}!`, x: 512, y: 300, ttl: 2 });
+      const { qty, raw } = harvestOne(game, p);
+      s.feedback.push({ text: `PANEN +${qty} ${raw ? raw.toUpperCase() : ''}!`, x: 512, y: 300, ttl: 2 });
     }
   }
 }
