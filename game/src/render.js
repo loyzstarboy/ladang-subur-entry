@@ -185,6 +185,7 @@ export function computeLayout(state, shot) {
 }
 
 const ASSETS = [
+  'backdrop-western.png',
   'backdrop-photo.png',
   'backdrop.png',
   'backdrop-1.png', 'backdrop-2.png', 'backdrop-3.png', 'backdrop-4.png',
@@ -224,7 +225,7 @@ export function drawGame(ctx, state, shot, images) {
   // (aturan 6, Fix Agent #3 4 Des ~05:00 WIB: shot N = backdrop-N; live = cover
   // → backdrop-1); fallback prosedural kalau aset belum ke-load.
   if (!drawBackdrop(ctx, imgs, shot)) { drawSky(ctx); drawGround(ctx, true); }
-  drawShadows(ctx);
+  drawShadows(ctx, state);
   drawBuildings(ctx, state, imgs);
   drawPlots(ctx, state, imgs);
   drawRegulars(ctx, state, imgs);
@@ -232,6 +233,7 @@ export function drawGame(ctx, state, shot, images) {
   drawCoins(ctx, state, imgs);
   drawFeedback(ctx, state, imgs);
   drawCoverProps(ctx, state, imgs);
+  applySceneGrade(ctx);
   drawCropCard(ctx, state, imgs);
   drawBuildBar(ctx, state, imgs);
   drawChainBand(ctx, state, imgs);
@@ -341,20 +343,19 @@ function drawGround(ctx, withPaths) {
   }
 }
 
-// Backdrop PHOTOREALISTIC (Fix Agent photo, 4 Des ~05:15 WIB) — 1 aset
-// generate dari prompt user (game/assets/backdrop-photo.png, 1024x640,
-// golden hour, matahari kiri atas). Dipakai sebagai base layer SEMUA shot,
-// menggantikan backdrop painterly per-shot; fallback berlapis:
-// backdrop-photo → backdrop-N painterly → backdrop.png lama → prosedural
-// (di call site) supaya game tidak blank kalau satu aset gagal load.
-// BLEND (backdrop foto + sprite 2D harus satu dunia): setelah drawImage,
-// grade hangat + haze tipis di atas backdrop SAJA (sebelum sprite/UI) —
-// (a) cahaya konsisten golden hour kiri atas (matahari di backdrop);
-// (b) grade hangat menyatukan palet; (c) haze melembutkan backdrop belakang
-// sprite supaya tidak terlalu tajam dibanding sprite flat.
+// Backdrop WESTERN (Backdrop Agent, 4 Des ~06:35 WIB) — 1 aset
+// generate gaya "stylized 2D Western animated illustration" dari komposisi
+// backdrop-photo.png (game/assets/backdrop-western.png, 1024x640, golden
+// hour, matahari kiri atas). Dipakai sebagai base layer SEMUA shot supaya
+// sprite Western + backdrop jadi SATU DUNIA (satu cahaya, satu palet, satu
+// medium); fallback berlapis:
+// backdrop-western → backdrop-photo → backdrop-N painterly → backdrop.png
+// lama → prosedural (di call site) supaya game tidak blank kalau satu aset
+// gagal load. TIDAK ada applyPhotoBlend untuk western (sudah gaya + palet
+// yang dituju; grade foto hanya untuk backdrop-photo di bawah).
 function drawBackdrop(ctx, imgs, shot) {
   const n = shot === 2 || shot === 3 || shot === 4 ? shot : 1;
-  for (const name of ['backdrop-photo.png', `backdrop-${n}.png`, 'backdrop.png']) {
+  for (const name of ['backdrop-western.png', 'backdrop-photo.png', `backdrop-${n}.png`, 'backdrop.png']) {
     const im = imgs[name];
     if (im && im.complete && im.naturalWidth > 0) {
       ctx.drawImage(im, 0, 0, W, H);
@@ -376,6 +377,26 @@ function applyPhotoBlend(ctx) {
   haze.addColorStop(1, 'rgba(255, 240, 210, 0)');
   ctx.fillStyle = haze;
   ctx.fillRect(0, 0, W, 320);
+}
+// Grounding pass (Backdrop Agent, 4 Des ~06:40 WIB): grade hangat bersama di
+// SELURUH scene (backdrop + sprite + properti) — satu cahaya + satu palet,
+// supaya sprite tidak terbaca sebagai tempelan. Dipanggil di drawGame
+// SETELAH semua elemen scene (backdrop, bayangan, bangunan, plot, regulars,
+// lapak, koin, feedback, properti), SEBELUM panel UI (crop card, build bar,
+// chain band, title, HUD, avoidable, event pill, overlay) — UI TIDAK kena
+// grade (teks/panel tetap kontras aslinya). Sangat tipis (total ~0,05 di
+// sebagian besar frame) supaya tidak mencuci detail sprite.
+function applySceneGrade(ctx) {
+  // (a) tint hangat merata — suhu warna sprite + backdrop disamakan.
+  ctx.fillStyle = 'rgba(255, 176, 66, 0.04)';
+  ctx.fillRect(0, 0, W, H);
+  // (b) cahaya hangat dari kiri atas (matahari di backdrop) — menguat di
+  // pojok kiri atas, memudar ke kanan-bawah; satu arah cahaya untuk scene.
+  const light = ctx.createLinearGradient(0, 0, W, H);
+  light.addColorStop(0, 'rgba(255, 240, 210, 0.06)');
+  light.addColorStop(0.6, 'rgba(255, 240, 210, 0)');
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, W, H);
 }
 
 export function drawHudStrip(ctx, state) {
@@ -558,17 +579,38 @@ export function drawCoins(ctx, state, images) {
 }
 // D-1: bayangan lembut di bawah sprite — digambar SEBELUM sprite (drawGame).
 // Elips sedikit LEBIH LEBAR dari sprite supaya mengintip di sisi + bawah.
-function drawShadows(ctx) {
+// Grounding pass (Backdrop Agent, 4 Des ~06:40 WIB — user: "lebih menyatu,
+// tidak seperti tempelan"): bayangan alas di bawah SEMUA sprite yang duduk
+// di ground plane — kincir, bakery, barn, lapak, 12 bed (raised bed berframe
+// kayu = objek di atas tanah), 3 chibi antrean (mengikuti langkah), kasir,
+// peti, bale, tong. Cahaya golden hour dari kiri atas → semua bayangan jatuh
+// ke kanan-bawah (+7x/+3y).
+function drawShadows(ctx, state) {
   // Blend foto (a): cahaya golden hour dari kiri atas → bayangan jatuh ke
   // kanan-bawah. Elips digeser +7x/+3y dari titik tengah alas sprite.
   softShadow(ctx, 930, 384, 86, 9);   // kincir (base y380)
   softShadow(ctx, 102, 462, 62, 8);   // toko roti (base y460)
   softShadow(ctx, 877, 636, 135, 7);  // lumbung (base y636)
   softShadow(ctx, 305, 636, 100, 7);  // lapak pasar (base y636)
-  softShadow(ctx, 117, 637, 82, 6);   // antrean chibi (base y636)
   softShadow(ctx, 731, 540, 22, 4);   // peti (y536)
   softShadow(ctx, 185, 531, 22, 4);   // bale jerami (y526)
   softShadow(ctx, 39, 531, 18, 4);    // tong (y526)
+  // kasir (kotak kayu 660,606 + atap, base y636)
+  softShadow(ctx, 691, 637, 30, 5);
+  // 12 bed: elips di bawah tiap plot (alas +3y, mengintip di celah 10px
+  // antar-baris + sisi kanan); digambar SEBELUM plot jadi yang kelihatan
+  // hanya di celah — ambient occlusion antar-bed.
+  for (let i = 0; i < 12; i += 1) {
+    const r = plotRect(i);
+    softShadow(ctx, r.x + r.w / 2 + 7, r.y + r.h + 3, r.w / 2 + 4, 5);
+  }
+  // 3 chibi antrean — satu bayangan per chibi, mengikuti langkah
+  // (rumus jalan yang sama seperti drawRegulars: walk ±6px).
+  const baseX = [50, 110, 165];
+  baseX.forEach((bx, k) => {
+    const walk = Math.round(6 * Math.sin((state?.time ?? 0) * 0.9 + k * 2.1));
+    softShadow(ctx, bx + walk + 7, 637, 20, 5);
+  });
 }
 
 // D-2/D-3/D-4: properti + atmosfer + gerak cover — digambar SETELAH sprite,

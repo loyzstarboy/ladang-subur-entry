@@ -213,14 +213,47 @@ satu gambar AI utuh:
   di skala juri), lalu 14 sprite paralel (bangunan 3/3, chibi 8/8, bed+koin
   3/3 — `restyle-western/`). Cutout bersih di skala juri 768×480 (rim ~1 px,
   pink tidak kelihatan; chibi: fringe 0–388 px full-res, pink 0 px di skala
-  juri). Backdrop TETAP photo (`backdrop-photo.png`) — user menyetujui
-  western di atas photo dari composite proof. Integrasi 1:1 nama file sama
+  juri). Backdrop saat itu TETAP photo (`backdrop-photo.png`) — user menyetujui
+  western di atas photo dari composite proof; kemudian diganti backdrop Western (lihat
+  butir berikutnya, user 4 Des ~06:33 WIB). Integrasi 1:1 nama file sama
   (tanpa ubah logika game); 4 screenshot di-render ulang dari kode baru;
   probe ×4 68 checks 0 FAIL, kit check exit 0, determinisme 3× identik;
   fix PANEN SEMUA + stempel grade (commit `cf44940`) di-verifikasi ulang
   sesudah swap (verify-live-fix SEMUA PASS). Yang tetap flat/code-drawn:
   coop, irigasi, kompos, `plot-bed.png` (tidak pernah digambar sebagai sprite
   game).
+- **Backdrop WESTERN (Backdrop Agent, 4 Des ~06:35 WIB — user: "ubah style
+  backdrop ke 2D western animated illustration juga"):** `game/assets/backdrop-western.png`
+  (1024×640, sha256 `0396610b…`), digenerate 1× via `media.generate_image` dari
+  komposisi `backdrop-photo.png` (referensi: horizon + jalan + bidang ladang yang sama)
+  dengan blok gaya Western yang sama seperti sprite ("Stylized 2D Western animated
+  illustration, hand-drawn animated feature-film look: bold simplified shapes, clean
+  outlines, rich saturated warm colors, expressive volumes, cel shading with soft warm
+  highlights. Golden hour, warm sunlight from the upper left.") + larangan keras TANPA
+  bangunan/orang/plot/teks (latar saja — v1 langsung lolos, tanpa retry: tanpa
+  kincir/bakery/lumbung/lapak/pondok, tanpa orang, tanpa teks). Sumber 1920×1200 di
+  `entries/tycoon/backdrop-western/media-generation-backdrop-western-0-11273038-*.png`,
+  di-resize Lanczos ke 1024×640. Integrasi: `drawBackdrop()` mencoba
+  `backdrop-western.png` DULU; fallback berlapis western → photo → backdrop-N
+  painterly → `backdrop.png` lama → prosedural; `applyPhotoBlend()` hanya untuk photo
+  (western sudah gaya + palet yang dituju). Backdrop photo TETAP ada sebagai fallback.
+  Tujuan: sprite Western + backdrop Western = SATU DUNIA (satu cahaya, satu palet,
+  satu medium).
+- **Grounding pass cover (Backdrop Agent, 4 Des ~06:40 WIB — user: "ubah ulang
+  komposisi cover supaya lebih menyatu, lebih blend, tidak seperti tempelan"):**
+  SATU pass code-only di `render.js` (tanpa generate ulang sprite/backdrop, tanpa
+  ubah angka/teks/layout): (1) bayangan alas di bawah SEMUA sprite di ground plane
+  — 12 bed (elips di celah 10px antar-baris), 3 chibi (satu bayangan per chibi,
+  mengikuti langkah ±6px), kasir — ditambah ke bayangan yang sudah ada (kincir,
+  bakery, barn, lapak, peti, bale, tong); semua jatuh ke kanan-bawah (+7x/+3y,
+  cahaya kiri atas); (2) grade hangat bersama `applySceneGrade()` di `drawGame`
+  sesudah scene, sebelum UI — tint merata + cahaya kiri atas, total ~0,05, UI
+  tidak kena grade. Teknik tepi-lembut TIDAK dipakai (contact shadow + grade sudah
+  cukup). Hanya shot 1 + live yang berubah (jalur `drawGame`); shot 2–4 tidak
+  berubah kecuali backdrop western. Verifikasi: probe ×4 68 checks 0 FAIL, kit
+  check exit 0, determinisme 3× identik, verify-live-fix SEMUA PASS. Verdict
+  jujur: MENYATU — bukan tempelan lagi (bed membumi, palet menyatu); sisa celah
+  kecil: outline kincir lebih tajam dari goresan lembut backdrop.
 
 ## Lisensi
 
