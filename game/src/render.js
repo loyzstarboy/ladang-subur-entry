@@ -185,6 +185,9 @@ export function computeLayout(state, shot) {
 }
 
 const ASSETS = [
+  'backdrop-photo.png',
+  'backdrop.png',
+  'backdrop-1.png', 'backdrop-2.png', 'backdrop-3.png', 'backdrop-4.png',
   'windmill-hero.png', 'plot-bed.png', 'plot-bed-subur.png', 'plot-bed-sedang.png',
   'plot-bed-capek.png', 'bakery.png', 'barn.png', 'coop.png', 'irrigation.png',
   'compost.png', 'market-stall.png', 'coin.png',
@@ -217,9 +220,10 @@ export function drawGame(ctx, state, shot, images) {
   if (shot === 2) { drawCodex(ctx, state, imgs); return; }
   if (shot === 3) { drawRegularsScene(ctx, state, imgs); return; }
   if (shot === 4) { drawLedger(ctx, state, imgs); return; }
-  // cover / live world
-  drawSky(ctx);
-  drawGround(ctx, true);
+  // cover / live world — backdrop painterly ASLI PER SHOT sebagai base layer
+  // (aturan 6, Fix Agent #3 4 Des ~05:00 WIB: shot N = backdrop-N; live = cover
+  // → backdrop-1); fallback prosedural kalau aset belum ke-load.
+  if (!drawBackdrop(ctx, imgs, shot)) { drawSky(ctx); drawGround(ctx, true); }
   drawShadows(ctx);
   drawBuildings(ctx, state, imgs);
   drawPlots(ctx, state, imgs);
@@ -335,6 +339,43 @@ function drawGround(ctx, withPaths) {
     ctx.fillStyle = 'rgba(93,64,55,0.35)';
     ctx.fillRect(px, py, 2, 2);
   }
+}
+
+// Backdrop PHOTOREALISTIC (Fix Agent photo, 4 Des ~05:15 WIB) — 1 aset
+// generate dari prompt user (game/assets/backdrop-photo.png, 1024x640,
+// golden hour, matahari kiri atas). Dipakai sebagai base layer SEMUA shot,
+// menggantikan backdrop painterly per-shot; fallback berlapis:
+// backdrop-photo → backdrop-N painterly → backdrop.png lama → prosedural
+// (di call site) supaya game tidak blank kalau satu aset gagal load.
+// BLEND (backdrop foto + sprite 2D harus satu dunia): setelah drawImage,
+// grade hangat + haze tipis di atas backdrop SAJA (sebelum sprite/UI) —
+// (a) cahaya konsisten golden hour kiri atas (matahari di backdrop);
+// (b) grade hangat menyatukan palet; (c) haze melembutkan backdrop belakang
+// sprite supaya tidak terlalu tajam dibanding sprite flat.
+function drawBackdrop(ctx, imgs, shot) {
+  const n = shot === 2 || shot === 3 || shot === 4 ? shot : 1;
+  for (const name of ['backdrop-photo.png', `backdrop-${n}.png`, 'backdrop.png']) {
+    const im = imgs[name];
+    if (im && im.complete && im.naturalWidth > 0) {
+      ctx.drawImage(im, 0, 0, W, H);
+      if (name === 'backdrop-photo.png') applyPhotoBlend(ctx);
+      return true;
+    }
+  }
+  return false;
+}
+// Grade hangat + haze untuk backdrop foto (lihat drawBackdrop).
+function applyPhotoBlend(ctx) {
+  // (c) grade hangat golden hour — satu palet untuk backdrop + sprite.
+  ctx.fillStyle = 'rgba(255, 176, 66, 0.05)';
+  ctx.fillRect(0, 0, W, H);
+  // (d) haze tipis — paling kuat di langit/horizon (latar jauh), memudar ke
+  // depan, supaya backdrop tidak terlalu tajam dibanding sprite flat.
+  const haze = ctx.createLinearGradient(0, 0, 0, 320);
+  haze.addColorStop(0, 'rgba(255, 240, 210, 0.14)');
+  haze.addColorStop(1, 'rgba(255, 240, 210, 0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 0, W, 320);
 }
 
 export function drawHudStrip(ctx, state) {
@@ -518,14 +559,16 @@ export function drawCoins(ctx, state, images) {
 // D-1: bayangan lembut di bawah sprite — digambar SEBELUM sprite (drawGame).
 // Elips sedikit LEBIH LEBAR dari sprite supaya mengintip di sisi + bawah.
 function drawShadows(ctx) {
-  softShadow(ctx, 923, 381, 86, 9);   // kincir (base y380)
-  softShadow(ctx, 95, 459, 62, 8);    // toko roti (base y460)
-  softShadow(ctx, 870, 633, 135, 7);  // lumbung (base y636)
-  softShadow(ctx, 298, 633, 100, 7);  // lapak pasar (base y636)
-  softShadow(ctx, 110, 634, 82, 6);   // antrean chibi (base y636)
-  softShadow(ctx, 724, 537, 22, 4);   // peti (y536)
-  softShadow(ctx, 178, 528, 22, 4);   // bale jerami (y526)
-  softShadow(ctx, 32, 528, 18, 4);    // tong (y526)
+  // Blend foto (a): cahaya golden hour dari kiri atas → bayangan jatuh ke
+  // kanan-bawah. Elips digeser +7x/+3y dari titik tengah alas sprite.
+  softShadow(ctx, 930, 384, 86, 9);   // kincir (base y380)
+  softShadow(ctx, 102, 462, 62, 8);   // toko roti (base y460)
+  softShadow(ctx, 877, 636, 135, 7);  // lumbung (base y636)
+  softShadow(ctx, 305, 636, 100, 7);  // lapak pasar (base y636)
+  softShadow(ctx, 117, 637, 82, 6);   // antrean chibi (base y636)
+  softShadow(ctx, 731, 540, 22, 4);   // peti (y536)
+  softShadow(ctx, 185, 531, 22, 4);   // bale jerami (y526)
+  softShadow(ctx, 39, 531, 18, 4);    // tong (y526)
 }
 
 // D-2/D-3/D-4: properti + atmosfer + gerak cover — digambar SETELAH sprite,
@@ -599,12 +642,8 @@ function drawCoverProps(ctx) {
   ctx.strokeStyle = 'rgba(46,42,38,0.35)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.arc(923, 231, 80, (205 * Math.PI) / 180, (235 * Math.PI) / 180); ctx.stroke();
   ctx.beginPath(); ctx.arc(923, 231, 80, (310 * Math.PI) / 180, (340 * Math.PI) / 180); ctx.stroke();
-  // D-2: kupu-kupu (2) + daun melayang (2) di atas rumput.
-  butterflyShape(ctx, 240, 520, '#FFD93D', '#D32F2F');
-  butterflyShape(ctx, 770, 522, '#FFFFFF', '#00ACC1');
-  ctx.fillStyle = '#558B2F';
-  ctx.beginPath(); ctx.ellipse(180, 520, 5, 2.5, 0.6, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(830, 518, 5, 2.5, -0.5, 0, Math.PI * 2); ctx.fill();
+  // D-2 (dihapus Fix Agent #2): kupu-kupu + daun jatuh code-drawn DITARIK —
+  // sekarang sudah ada DI DALAM backdrop painterly (jangan dobel).
 }
 export function drawFeedback(ctx, state) {
   const L = state.layout ?? {};
@@ -655,9 +694,13 @@ export function drawBuildBar(ctx, state) {
 export function drawCodex(ctx, state, images) {
   const imgs = images ?? {};
   const L = state.layout ?? {};
-  ctx.fillStyle = PALETTE.grass; ctx.fillRect(0, 36, W, H - 36);
-  // D-3: bintik rumput di bingkai hijau sekeliling buku.
-  speckleArea(ctx, 0, 36, 1024, 604, 31, 120, 0.05);
+  // Bingkai di sekeliling buku = backdrop painterly (aturan 6); fallback
+  // rumput flat + bintik kalau aset belum ke-load. Tekstur parchment DI DALAM
+  // buku tetap code-drawn (di bawah).
+  if (!drawBackdrop(ctx, imgs, 2)) {
+    ctx.fillStyle = PALETTE.grass; ctx.fillRect(0, 36, W, H - 36);
+    speckleArea(ctx, 0, 36, 1024, 604, 31, 120, 0.05);
+  }
   const b = L.codexBook ?? { x: 52, y: 48, w: 920, h: 544 };
   panel(ctx, b.x, b.y, b.w, b.h, CREAM, INK, 3, 8);
   // D-3: tekstur parchment di dalam buku (bintik halus, di bawah teks).
@@ -734,8 +777,8 @@ export function drawCodex(ctx, state, images) {
 function drawRegularsScene(ctx, state, images) {
   const imgs = images ?? {};
   const L = state.layout ?? {};
-  drawSky(ctx);
-  drawGround(ctx, false);
+  // Backdrop painterly sebagai base layer (aturan 6); fallback prosedural.
+  if (!drawBackdrop(ctx, imgs, 3)) { drawSky(ctx); drawGround(ctx, false); }
   const tp = L.titlePanel ?? { x: 16, y: 48, w: 430, h: 36 };
   panel(ctx, tp.x, tp.y, tp.w, tp.h, CREAM, INK, 3, 6);
   const totalDays = Math.max(...SEASONS.map((s) => s.days[1]));
@@ -815,9 +858,13 @@ export function drawLedger(ctx, state, images, live = false) {
   const imgs = images ?? {};
   const signed = (n) => (n >= 0 ? `+${money(n)}` : `-${money(-n)}`);
   const liveNet = netTotal(state);
-  ctx.fillStyle = '#FFF3D6'; ctx.fillRect(0, 36, W, H - 36);
-  // D-3: bintik kertas di latar ledger.
-  speckleArea(ctx, 0, 36, 1024, 604, 31, 100, 0.04);
+  // Latar di sekeliling kartu = backdrop painterly (aturan 6); fallback
+  // krem flat + bintik kalau aset belum ke-load. Tekstur kertas DI DALAM
+  // kartu tetap code-drawn (di bawah).
+  if (!drawBackdrop(ctx, imgs, 4)) {
+    ctx.fillStyle = '#FFF3D6'; ctx.fillRect(0, 36, W, H - 36);
+    speckleArea(ctx, 0, 36, 1024, 604, 31, 100, 0.04);
+  }
   const L = state.layout ?? {};
   const b = L.ledgerCard ?? { x: 72, y: 48, w: 880, h: 544 };
   panel(ctx, b.x, b.y, b.w, b.h, CREAM, INK, 3, 8);

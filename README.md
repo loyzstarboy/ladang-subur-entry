@@ -122,6 +122,75 @@ satu gambar AI utuh:
   re-key). Palet: rumput `#6B9E3F`, plot subur `#7CB342` (LEDGER §12).
 - Elemen lain (lumbung, lapak, regulars chibi, koin) digambar dengan metode
   yang sama; komposit bukti di `proof/proof-composite.png`.
+- **Backdrop painterly (aturan 6 — Fix Agent #2, 4 Des ~04:00 WIB):**
+  `game/assets/backdrop.png` (1024×640, opaque, sha256 `0139d603…`),
+  digenerate dari prompt user verbatim via `media.generate_image`
+  (sumber 1920×1200 di `backdrop-proof/backdrop-1920x1200.png`, di-resize
+  Lanczos ke 1024×640). Prompt: "Cozy farming-sim storybook farm landscape
+  backdrop, 1024×640, gentle 3/4 top-down view. Sky: warm gradient from pale
+  blue at top to soft cream near the horizon, glowing sun in the upper left
+  with soft rays, three small fluffy white clouds drifting, two tiny birds
+  flying. Horizon: distant soft green hills with a dark-green treeline,
+  slightly hazy, separating sky from ground. Ground: warm textured grass
+  with visible soil patches, a winding light-brown dirt path curving from
+  bottom center to the right, scattered tiny white and yellow flowers, a few
+  grass tufts, small smooth stones, soft long shadows falling to the right.
+  Alive details: one orange butterfly near the flowers, three falling green
+  leaves, dappled sunlight patches on the grass. Calm and uncluttered in the
+  center (the game grid goes there). Warm palette (sky #87CEEB, cream
+  #FFF8E1, soil brown #8D6E63, fertile green #7CB342, wheat gold #FFC107).
+  Painterly shading, gentle volume, soft light, not flat. No buildings, no
+  characters, no text, no UI, no watermark." Integrasi: `render.js`
+  `drawBackdrop()` menggantikan sky/ground/atmosfer code-drawn di semua shot
+  + live (fallback prosedural kalau aset gagal load); kupu-kupu + daun jatuh
+  code-drawn dihapus supaya tidak dobel.
+- **Backdrop per shot (Fix Agent #3, 4 Des ~05:00 WIB — user: "buat lebih
+  hidup"):** 4 backdrop, satu per shot, dari prompt dasar di atas dengan
+  komposisi disesuaikan layout tiap shot + shading lebih dalam + elemen hidup
+  (≥3 burung, ≥3 awan, ≥2 kupu-kupu, ≥5 daun jatuh, dappled light) di celah
+  yang kelihatan: `game/assets/backdrop-1.png` (1024×640, sha256 `88e5cd79…`,
+  matahari tengah-atas di celah cover), `backdrop-2.png` (`c8a15043…`,
+  matahari setengah terpotong di margin kiri codex), `backdrop-3.png`
+  (`540eeb92…`, matahari kanan-atas di atas kartu regulars),
+  `backdrop-4.png` (`eb8e580e…`, matahari setengah terpotong di margin kiri
+  ledger). Masing-masing digenerate 2× via `media.generate_image` (ronde 1:
+  komposisi persen; ronde 2: komposisi pita/tepi — yang dipakai; sumber
+  1920×1200 di `backdrop-proof/media-generation-backdrop-Nr-1920x1200-0-*.png`,
+  di-resize Lanczos ke 1024×640). Integrasi: `render.js` `drawBackdrop(ctx,
+  imgs, shot)` — shot N memakai backdrop-N, live (shot 0) memakai backdrop-1;
+  fallback berlapis backdrop-N → `backdrop.png` lama → prosedural (terbukti:
+  shot 2 tanpa backdrop-2.png me-render identik dengan build backdrop lama,
+  sha256 `46a7c1ee…`). Hitung elemen hidup yang BENAR-BENAR kelihatan di
+  screenshot hasil render (bukan cuma di file backdrop): shot 1 = matahari 1,
+  awan 2, burung 1, daun ~2, kupu-kupu ~1; shot 2 = matahari 1, awan 6,
+  burung ~3 (sebagian), daun ~2, kupu-kupu 0; shot 3 = matahari 1, awan 2,
+  burung 3–4, daun 3, kupu-kupu 0; shot 4 = matahari 1, awan 4, burung 4,
+  daun ~2, kupu-kupu 0 — semuanya lebih hidup dari backdrop lama (matahari
+  dulu ketutup di shot 1/3/4), tapi bar daun ≥5 dan kupu-kupu ≥2 belum
+  tercapai: generator menaruh daun/kupu-kupu di dekat tanah (tengah/bawah),
+  tepat di belakang panel/grid — batas presisi penempatan generator, bukan
+  cacat integrasi; tidak dipaksa regenerate ketiga (aturan: regenerate
+  SEKALI per shot).
+- **Backdrop PHOTOREALISTIC (Fix Agent photo, 4 Des ~05:15 WIB — user:
+  "ubah backdrop ke gaya photorealistic dan buat nyatu dengan sprite
+  aslinya"):** `game/assets/backdrop-photo.png` (1024×640, sha256
+  `dc27dfd3…`), digenerate via `media.generate_image` dari prompt user
+  (scene golden-hour farm valley; sumber 1920×1200 di
+  `entries/tycoon/proof-photo/`). SATU adaptasi dari prompt: 12 plot di
+  tengah diganti "calm tilled field" (tengah HARUS tenang — game menggambar
+  12 plot sendiri dengan warna kesuburan; plot di backdrop akan kontradiksi
+  warna). v1 (kincir + lumbung + lapak di backdrop) DOBEL dengan sprite game
+  (2 bilah kincir, 2 atap lumbung, 2 tenda lapak kelihatan) — v2 edit hapus
+  ketiganya (tinggal pondok kecil, tersembunyi di balik grid/panel semua
+  shot). BLEND (`render.js`): `applyPhotoBlend()` — grade hangat golden
+  hour + haze tipis di atas backdrop SAJA (sebelum sprite/UI); bayangan
+  kontak digeser +7x/+3y (cahaya kiri atas → bayangan jatuh kanan-bawah).
+  Integrasi: `drawBackdrop()` mencoba `backdrop-photo.png` DULU untuk semua
+  shot; fallback berlapis backdrop-photo → backdrop-N painterly →
+  `backdrop.png` lama → prosedural. Penilaian jujur: nyatu secara substansial
+  (satu cahaya, satu palet hangat, satu ground plane + jalur tanah
+  menerus; dobel struktur hilang) — sisa celah gaya (sprite flat vs foto)
+  tidak bisa hilang tanpa gambar ulang sprite (dilarang).
 
 ## Lisensi
 
